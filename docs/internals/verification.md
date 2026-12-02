@@ -337,8 +337,9 @@ evidence but cannot establish a new GPU result without executing the
 trusted workflow or an equivalent recorded qualification. Recorded evidence
 is a citation status, not a boundary status: historical snapshots upgrade
 nothing, and their numbers are presented on [Benchmarks](benchmarks.md).
-The private persistent performance gate remains failed; fixed-vector release
-hardening neither completes it nor changes the v0.6.0 mapping.
+The private persistent performance gate remains failed and is not waived.
+Persistent scheduling is parked, and fixed-vector release hardening does not
+complete it.
 
 ## Multiplication regression coverage
 
