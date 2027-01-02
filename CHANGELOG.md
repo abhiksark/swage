@@ -8,6 +8,17 @@ semantic versioning (`0.x`; anything may change).
 
 ## [Unreleased]
 
+### Changed
+
+- `ci-cpp` names its runner image (`ubuntu-26.04`), also runs every three
+  days on `main`, saves the LLVM install tree as soon as it is built, and
+  lets a push or scheduled run finish when a newer one starts on the same
+  branch. A new default runner image used to change the LLVM cache key
+  without a commit, after which every pull request rebuilt LLVM, about two
+  hours each, until a branch push saved a new entry. A failure after the
+  LLVM build used to discard it, and a second push used to cancel a build
+  in progress.
+
 ### Fixed
 
 - Raise `NotImplementedError` from `swage.segment_reduce` and

@@ -5,23 +5,35 @@ on:
   push:
     branches: [dev, main]
   pull_request:
+  # A scheduled run executes on main. Every branch and pull request can
+  # restore the caches of main, and a cache that is not read for seven days
+  # is evicted, so this run keeps the LLVM install tree restorable.
+  schedule:
+    - cron: "17 5 */3 * *"
   workflow_call:
 
 permissions:
   contents: read
 
+# A newer run cancels only a pull request run. A push or a scheduled run may
+# be building LLVM, about two hours that the newer run would start again, so
+# a newer run on the same ref waits for it and then restores its cache.
 concurrency:
   group: ci-cpp-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build-and-test:
     name: build-and-test
-    runs-on: ubuntu-latest
+    # The image is named because it is part of the LLVM cache key: when
+    # ubuntu-latest moved to a new image, every run rebuilt LLVM until a
+    # branch push saved a new entry. The `sanitizers` job restores the same
+    # entry and must name the same image.
+    runs-on: ubuntu-26.04
     # The first run after the LLVM pin, its tarball digest,
     # scripts/build_llvm.sh, or the runner image changes builds LLVM from
-    # source (~3h); afterwards the install tree is cached and the job takes
-    # minutes.
+    # source (about two hours); afterwards the install tree is cached and
+    # the job takes about half an hour.
     timeout-minutes: 350
     permissions:
       contents: read
@@ -60,9 +72,9 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "cache-key=$key-$LLVM_BUILD_INPUTS" >> "$GITHUB_OUTPUT"
 
-      - name: Cache LLVM install tree
+      - name: Restore LLVM install tree
         id: llvm-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: /home/runner/.swage/llvm/install-${{ steps.pin.outputs.tag }}
           key: ${{ steps.pin.outputs.cache-key }}
@@ -106,6 +118,15 @@ jobs:
           rm -rf "$SWAGE_LLVM_HOME/src-${{ steps.pin.outputs.tag }}" \
                  "$SWAGE_LLVM_HOME/build-${{ steps.pin.outputs.tag }}" \
                  "$SWAGE_LLVM_HOME"/*.tar.xz
+
+      # Saved here and not at the end of the job, so that a later failure or
+      # a cancelled run keeps a finished LLVM build.
+      - name: Save LLVM install tree
+        if: steps.llvm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /home/runner/.swage/llvm/install-${{ steps.pin.outputs.tag }}
+          key: ${{ steps.llvm-cache.outputs.cache-primary-key }}
 
       - name: Initialize CodeQL C/C++
         id: codeql-init
@@ -251,7 +272,7 @@ jobs:
   # into an uninstrumented interpreter.
   sanitizers:
     needs: build-and-test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
       CC: gcc
